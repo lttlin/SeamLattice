@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>SeamLattice — Tile seam inspector</title>
+<meta name="description" content="Move the edges of a texture to the middle and see exactly where it breaks. Compare opposite edges, inspect a 3 × 3 repeat and export a tile with mirrored neighbors.">
+<link rel="canonical" href="https://lttlin.github.io/SeamLattice/">
+<link rel="help" href="https://lttlin.github.io/tools/seamlattice/">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="lttlin">
+<meta property="og:title" content="SeamLattice — Tile seam inspector">
+<meta property="og:description" content="Move the edges of a texture to the middle and see exactly where it breaks. Compare opposite edges, inspect a 3 × 3 repeat and export a tile with mirrored neighbors.">
+<meta property="og:url" content="https://lttlin.github.io/SeamLattice/">
+<meta property="og:image" content="https://lttlin.github.io/share/SeamLattice.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SeamLattice · Tile seam inspector">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SeamLattice — Tile seam inspector">
+<meta name="twitter:description" content="Move the edges of a texture to the middle and see exactly where it breaks. Compare opposite edges, inspect a 3 × 3 repeat and export a tile with mirrored neighbors.">
+<meta name="twitter:image" content="https://lttlin.github.io/share/SeamLattice.png">
+<meta name="twitter:image:alt" content="SeamLattice · Tile seam inspector">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"SeamLattice","url":"https://lttlin.github.io/SeamLattice/","description":"Move the edges of a texture to the middle and see exactly where it breaks. Compare opposite edges, inspect a 3 × 3 repeat and export a tile with mirrored neighbors.","operatingSystem":"Any","browserRequirements":"JavaScript","applicationCategory":"DeveloperApplication","screenshot":"https://lttlin.github.io/share/SeamLattice.png","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://github.com/lttlin/SeamLattice/blob/main/LICENSE","sameAs":"https://github.com/lttlin/SeamLattice","featureList":"Move the edges of a texture to the middle and see exactly where it breaks.","mainEntityOfPage":"https://lttlin.github.io/tools/seamlattice/"}</script>
+    <meta
+      name="description"
+      content="Will that texture repeat cleanly? Move the outer edges to the center, measure the seam, then export a mirrored tile."
+    />
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./core.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="./mark.svg" width="32" height="32" alt="" /><b>SeamLattice</b
+      ><small
+        ><span data-en>Texture proof</span><span data-zh>纹理打样</span></small
+      >
+      <button id="lang" type="button" aria-label="English / 中文">中文</button>
+      <a href="https://github.com/lttlin/SeamLattice">GitHub ↗</a>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>
+          <span data-en>Find the join.</span><span data-zh>接缝藏在哪儿？</span>
+        </h1>
+        <p>
+          <span data-en
+            >Shift a texture by half a tile. The outer edges now meet in the
+            middle.</span
+          ><span data-zh>平移半块纹理，把藏在四周的接缝移到正中。</span>
+        </p>
+      </section>
+      <div class="desk">
+        <section class="stage"><canvas id="art"></canvas></section>
+        <section class="tools">
+          <label
+            ><span data-en>Open a local image</span
+            ><span data-zh>打开本机图片</span
+            ><input
+              id="file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp" /></label
+          ><button id="demo">
+            <span data-en>Load the valley</span
+            ><span data-zh>载入山谷样图</span>
+          </button>
+          <label
+            ><span data-en>Inspect</span><span data-zh>检查方式</span
+            ><select id="mode">
+              <option value="0">Half shift · 半格平移</option>
+              <option value="1">3 × 3 · 平铺</option>
+              <option value="2">Mirror · 镜像拼接</option>
+            </select></label
+          >
+          <label
+            ><input type="checkbox" id="lines" checked />
+            <span data-en>Mark seams</span><span data-zh>标出接缝</span></label
+          >
+          <div id="readout"></div>
+          <button id="save" class="main">
+            <span data-en>Save mirrored PNG</span
+            ><span data-zh>导出镜像拼图</span> ↓
+          </button>
+        </section>
+      </div>
+      <footer>
+        <span id="status" role="status"></span
+        ><span>PNG / JPEG / WebP · 16 MB · 1400 px</span>
+      </footer>
+    </main>
+  </body>
+</html>
