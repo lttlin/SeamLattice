@@ -24,7 +24,7 @@ Four reflected copies of the working image. Guide lines stay in the preview. Lar
 
 ## Run and test
 
-Open \`index.html\` directly in a browser. With Node.js 22 or newer, run \`npm test\` for the core logic and \`npm run build\` for a static copy in \`dist/\`. No package installation is needed.
+Open `index.html` directly in a browser. With Node.js 22 or newer, run `npm test` for the core logic and `npm run build` for a static copy in `dist/`. No package installation is needed.
 
 Inspiration · [storytold/photocraft](https://github.com/storytold/photocraft). The implementation and sample data here are independent.
 
