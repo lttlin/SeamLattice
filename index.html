@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>SeamLattice</title>
+    <meta
+      name="description"
+      content="Will that texture repeat cleanly? Move the outer edges to the center, measure the seam, then export a mirrored tile."
+    />
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./core.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="./mark.svg" width="32" height="32" alt="" /><b>SeamLattice</b
+      ><small
+        ><span data-en>Texture proof</span><span data-zh>纹理打样</span></small
+      >
+      <button id="lang" type="button" aria-label="English / 中文">中文</button>
+      <a href="https://github.com/lttlin/SeamLattice">GitHub ↗</a>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>
+          <span data-en>Find the join.</span><span data-zh>接缝藏在哪儿？</span>
+        </h1>
+        <p>
+          <span data-en
+            >Shift a texture by half a tile. The outer edges now meet in the
+            middle.</span
+          ><span data-zh>平移半块纹理，把藏在四周的接缝移到正中。</span>
+        </p>
+      </section>
+      <div class="desk">
+        <section class="stage"><canvas id="art"></canvas></section>
+        <section class="tools">
+          <label
+            ><span data-en>Open a local image</span
+            ><span data-zh>打开本机图片</span
+            ><input
+              id="file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp" /></label
+          ><button id="demo">
+            <span data-en>Load the valley</span
+            ><span data-zh>载入山谷样图</span>
+          </button>
+          <label
+            ><span data-en>Inspect</span><span data-zh>检查方式</span
+            ><select id="mode">
+              <option value="0">Half shift · 半格平移</option>
+              <option value="1">3 × 3 · 平铺</option>
+              <option value="2">Mirror · 镜像拼接</option>
+            </select></label
+          >
+          <label
+            ><input type="checkbox" id="lines" checked />
+            <span data-en>Mark seams</span><span data-zh>标出接缝</span></label
+          >
+          <div id="readout"></div>
+          <button id="save" class="main">
+            <span data-en>Save mirrored PNG</span
+            ><span data-zh>导出镜像拼图</span> ↓
+          </button>
+        </section>
+      </div>
+      <footer>
+        <span id="status" role="status"></span
+        ><span>PNG / JPEG / WebP · 16 MB · 1400 px</span>
+      </footer>
+    </main>
+  </body>
+</html>
