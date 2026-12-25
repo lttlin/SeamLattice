@@ -23,72 +23,136 @@
 <meta name="twitter:image" content="https://lttlin.github.io/share/SeamLattice.png">
 <meta name="twitter:image:alt" content="SeamLattice · Tile seam inspector">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"SeamLattice","url":"https://lttlin.github.io/SeamLattice/","description":"Move the edges of a texture to the middle and see exactly where it breaks. Compare opposite edges, inspect a 3 × 3 repeat and export a tile with mirrored neighbors.","operatingSystem":"Any","browserRequirements":"JavaScript","applicationCategory":"DeveloperApplication","screenshot":"https://lttlin.github.io/share/SeamLattice.png","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://github.com/lttlin/SeamLattice/blob/main/LICENSE","sameAs":"https://github.com/lttlin/SeamLattice","featureList":"Move the edges of a texture to the middle and see exactly where it breaks.","mainEntityOfPage":"https://lttlin.github.io/tools/seamlattice/"}</script>
-    <meta
-      name="description"
-      content="Will that texture repeat cleanly? Move the outer edges to the center, measure the seam, then export a mirrored tile."
-    />
+    
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./style.css" />
     <script defer src="./core.js"></script>
+    <script defer src="./i18n.js"></script>
     <script defer src="./app.js"></script>
   </head>
   <body>
     <header>
-      <img src="./mark.svg" width="32" height="32" alt="" /><b>SeamLattice</b
-      ><small
-        ><span data-en>Texture proof</span><span data-zh>纹理打样</span></small
-      >
-      <button id="lang" type="button" aria-label="English / 中文">中文</button>
-      <a href="https://github.com/lttlin/SeamLattice">GitHub ↗</a>
+      <img src="./mark.svg" width="32" height="32" alt="" />
+      <b>SeamLattice</b>
+      <small data-t="tag"></small>
+      <select id="lang" data-label="language">
+        <option value="auto" data-t="auto">Auto</option>
+        <option value="en" lang="en">English</option>
+        <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+        <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+        <option value="ja" lang="ja">日本語</option>
+        <option value="ko" lang="ko">한국어</option>
+        <option value="es" lang="es">Español</option>
+      </select>
+      <a href="https://github.com/lttlin/SeamLattice" aria-label="GitHub">
+        <span>GitHub</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+      </a>
     </header>
     <main>
       <section class="intro">
-        <h1>
-          <span data-en>Find the join.</span><span data-zh>接缝藏在哪儿？</span>
-        </h1>
-        <p>
-          <span data-en
-            >Shift a texture by half a tile. The outer edges now meet in the
-            middle.</span
-          ><span data-zh>平移半块纹理，把藏在四周的接缝移到正中。</span>
-        </p>
+        <h1 data-t="title"></h1>
+        <p data-t="intro"></p>
       </section>
       <div class="desk">
-        <section class="stage"><canvas id="art"></canvas></section>
-        <section class="tools">
-          <label
-            ><span data-en>Open a local image</span
-            ><span data-zh>打开本机图片</span
-            ><input
-              id="file"
-              type="file"
-              accept="image/png,image/jpeg,image/webp" /></label
-          ><button id="demo">
-            <span data-en>Load the valley</span
-            ><span data-zh>载入山谷样图</span>
+        <section class="tools" data-label="tools">
+          <input id="file" type="file" accept="image/png,image/jpeg,image/webp" data-label="open" hidden />
+          <div class="actions">
+            <button id="open">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18V5h8l2 3h9v3M2 19l3-8h18l-3 8Z"/></svg>
+              <span data-t="open"></span>
+            </button>
+            <button id="demo">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-6 5 7"/></svg>
+              <span data-t="demo"></span>
+            </button>
+          </div>
+          <div id="status" role="status"></div>
+          <div class="view-options">
+            <label><span data-t="mode"></span>
+              <select id="mode">
+                <option value="0" data-t="shift"></option>
+                <option value="1" data-t="repeat"></option>
+                <option value="2" data-t="mirror"></option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" id="lines" checked /><span data-t="marks"></span></label>
+          </div>
+        </section>
+        <figure class="preview">
+          <div class="stage">
+            <div id="surface">
+              <canvas id="art" role="img" aria-describedby="caption"></canvas>
+              <svg id="guides" aria-hidden="true"></svg>
+            </div>
+          </div>
+          <figcaption id="caption">
+            <bdi id="sourceName"></bdi>
+            <span id="size"></span>
+            <span id="location"></span>
+          </figcaption>
+          <p id="mirrorNote" data-t="mirrorNote" hidden></p>
+        </figure>
+        <section id="readout" aria-labelledby="meanTitle">
+          <div class="heading">
+            <h2 id="meanTitle" data-t="mean"></h2>
+            <span>/ 255</span>
+          </div>
+          <button id="lr" data-direction="lr" aria-pressed="false">
+            <span aria-hidden="true">↔</span><span data-t="lr"></span><strong id="lrMean"></strong>
           </button>
-          <label
-            ><span data-en>Inspect</span><span data-zh>检查方式</span
-            ><select id="mode">
-              <option value="0">Half shift · 半格平移</option>
-              <option value="1">3 × 3 · 平铺</option>
-              <option value="2">Mirror · 镜像拼接</option>
-            </select></label
-          >
-          <label
-            ><input type="checkbox" id="lines" checked />
-            <span data-en>Mark seams</span><span data-zh>标出接缝</span></label
-          >
-          <div id="readout"></div>
-          <button id="save" class="main">
-            <span data-en>Save mirrored PNG</span
-            ><span data-zh>导出镜像拼图</span> ↓
+          <button id="tb" data-direction="tb" aria-pressed="false">
+            <span aria-hidden="true">↕</span><span data-t="tb"></span><strong id="tbMean"></strong>
           </button>
         </section>
+        <section class="ranking" aria-labelledby="peakTitle">
+          <div class="heading">
+            <h2 id="peakTitle" data-t="largest"></h2>
+            <span data-t="scale"></span>
+          </div>
+          <ol id="peaks"></ol>
+          <p id="empty" hidden></p>
+        </section>
+        <section id="detail" aria-labelledby="detailTitle">
+          <div class="detail-head">
+            <h2 id="detailTitle"></h2>
+            <div class="stepper">
+              <label for="position" id="axis"></label>
+              <button id="prev" data-label="previous">−</button>
+              <input type="number" id="position" min="0" step="1" inputmode="numeric" />
+              <button id="next" data-label="next">+</button>
+            </div>
+          </div>
+          <div class="comparison">
+            <div class="loupe">
+              <canvas id="zoom" role="img" aria-describedby="pair"></canvas>
+            </div>
+            <div id="pair" aria-live="polite" aria-atomic="true">
+              <div class="gap"><span data-t="gap"></span> <strong id="pairGap"></strong></div>
+              <div class="pixel">
+                <span class="chip" aria-hidden="true"><i id="chipA"></i></span>
+                <div><b id="pointA"></b><div id="colorA"></div></div>
+              </div>
+              <div class="pixel">
+                <span class="chip" aria-hidden="true"><i id="chipB"></i></span>
+                <div><b id="pointB"></b><div id="colorB"></div></div>
+              </div>
+            </div>
+          </div>
+          <p id="coords"></p>
+        </section>
+        <div class="export">
+          <button id="save" class="main">
+            <span data-t="save"></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M3 16v5h18v-5"/></svg>
+          </button>
+          <small id="outputSize"></small>
+          <div id="exportStatus" role="status"></div>
+        </div>
       </div>
       <footer>
-        <span id="status" role="status"></span
-        ><span>PNG / JPEG / WebP · 16 MB · 1400 px</span>
+        <p data-t="method"></p>
+        <p data-t="limits"></p>
       </footer>
     </main>
   </body>
