@@ -1,48 +1,84 @@
 'use strict'
-const $ = (id) => document.getElementById(id)
-const val = (id) => Number($(id).value)
-let cn = navigator.language.toLowerCase().startsWith('zh')
-const tr = (en, zh) => (cn ? zh : en)
-function update() {
-  document.documentElement.lang = tr('en', 'zh')
-  $('lang').textContent = tr('中文', 'EN')
-  document
-    .querySelectorAll('input[type=range]')
-    .forEach((el) => ($(el.id + 'Value').textContent = el.value))
-  render()
-}
-function init() {
-  $('lang').onclick = () => {
-    cn = !cn
-    update()
-  }
-  document.querySelector('main').addEventListener('input', (event) => {
-    if (event.target.type !== 'file') update()
-  })
-  update()
-}
-function download(name, data, type) {
-  const url = URL.createObjectURL(
-    data instanceof Blob ? data : new Blob([data], { type }),
-  )
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 30000)
+
+const $ = id => document.getElementById(id)
+const art = $('art')
+const position = $('position')
+const lang = $('lang')
+const mode = () => Number($('mode').value)
+let locale, formatNumber
+let source, src, profiles, direction, selected, originalSize, fileName
+let epoch = 0
+let loadStatus = ''
+let exportStatus = ''
+
+function t(key, values = {}) {
+  return messages[locale][key].replace(/\{(\w+)\}/g, (_, name) => values[name])
 }
 
-const source = document.createElement('canvas')
-const src = source.getContext('2d', { willReadFrequently: true })
-let invalid = false,
-  epoch = 0
+function gapText(n) {
+  return n > 0 && n < 0.1 ? '<' + formatNumber.format(0.1) : formatNumber.format(n)
+}
+
+function setLanguage() {
+  locale = lang.value === 'auto'
+    ? resolveLanguage(navigator.languages, navigator.language)
+    : lang.value
+  document.documentElement.lang = locale
+  formatNumber = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 1, maximumFractionDigits: 1,
+  })
+  document.querySelector('meta[name=description]').content = t('intro')
+  document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t))
+  document.querySelectorAll('[data-label]').forEach(el => el.setAttribute('aria-label', t(el.dataset.label)))
+  if (source) refreshText()
+}
+
+try {
+  const pref = localStorage.getItem(languageKey)
+  if (Object.hasOwn(messages, pref)) lang.value = pref
+} catch { /* Local files and private windows may block storage. */ }
+lang.onchange = () => {
+  try {
+    if (lang.value === 'auto') localStorage.removeItem(languageKey)
+    else localStorage.setItem(languageKey, lang.value)
+  } catch { /* Keep the selection for this page. */ }
+  setLanguage()
+}
+window.addEventListener('languagechange', () => {
+  if (lang.value === 'auto') setLanguage()
+})
+
+function canvas(w, h) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  return c
+}
+
+function useImage(image, name, size) {
+  const { width: w, height: h } = image
+  const ctx = image.getContext('2d', { willReadFrequently: true })
+  const edges = inspectEdges(w, h, (...args) => ctx.getImageData(...args).data)
+  source = image
+  src = ctx
+  profiles = edges
+  fileName = name
+  originalSize = size
+  if (!profiles[direction]) direction = edges.lr ? 'lr' : edges.tb ? 'tb' : null
+  selected = {
+    lr: edges.lr?.peaks[0]?.index ?? 0,
+    tb: edges.tb?.peaks[0]?.index ?? 0,
+  }
+  loadStatus = exportStatus = ''
+  drawPreview()
+  refreshText()
+}
+
 function sample() {
   epoch++
   $('file').value = ''
-  invalid = false
-  source.width = 800
-  source.height = 600
-  const g = src
+  const image = canvas(800, 600)
+  const g = image.getContext('2d', { willReadFrequently: true })
   const col = g.createLinearGradient(0, 0, 0, 600)
   col.addColorStop(0, '#36325f')
   col.addColorStop(0.55, '#ff9867')
@@ -81,110 +117,313 @@ function sample() {
     g.lineTo(803, 601)
     g.fill()
   }
-  update()
+  useImage(image, '', null)
 }
+
 $('demo').onclick = sample
-$('file').onchange = async (e) => {
-  const file = e.target.files[0]
+$('open').onclick = () => $('file').click()
+$('file').onchange = async event => {
+  const file = event.target.files[0]
   if (!file) return
-  const k = ++epoch
+  event.target.value = ''
+  const request = ++epoch
+  loadStatus = 'loading'
+  showStatus()
+  let bitmap
   try {
-    if (
-      !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
-      file.size > 16000000
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
+        file.size > 16000000 || !file.size) throw Error()
+    bitmap = await createImageBitmap(file)
+    if (request !== epoch) return
+    const { width, height } = bitmap
+    const scale = Math.min(1, 1400 / Math.max(width, height))
+    const image = canvas(
+      Math.max(1, Math.round(width * scale)),
+      Math.max(1, Math.round(height * scale)),
     )
-      throw Error()
-    const bmp = await createImageBitmap(file)
-    if (k !== epoch) {
-      bmp.close()
-      return
-    }
-    const s = Math.min(1, 1400 / Math.max(bmp.width, bmp.height))
-    source.width = Math.max(1, Math.round(bmp.width * s))
-    source.height = Math.max(1, Math.round(bmp.height * s))
-    src.drawImage(bmp, 0, 0, source.width, source.height)
-    bmp.close()
-    invalid = false
+    image.getContext('2d', { willReadFrequently: true })
+      .drawImage(bitmap, 0, 0, image.width, image.height)
+    useImage(image, file.name, scale < 1 ? [width, height] : null)
   } catch {
-    invalid = true
+    if (request !== epoch) return
+    loadStatus = 'invalid'
+    showStatus()
+  } finally {
+    bitmap?.close()
   }
-  update()
-}
-function png(canvas, name) {
-  canvas.toBlob((blob) => {
-    if (blob) download(name + '.png', blob)
-    else $('status').textContent = tr('PNG export failed', 'PNG 导出失败')
-  })
 }
 
-const art = $('art'),
-  g = art.getContext('2d')
+function showStatus() {
+  $('status').textContent = loadStatus ? t(loadStatus) : ''
+  $('exportStatus').textContent = exportStatus ? t(exportStatus) : ''
+  $('save').disabled = loadStatus === 'loading' || exportStatus === 'saving'
+}
 
-function mirror(ctx, src) {
-  const w = src.width,
-    h = src.height
+function mirror(ctx, image) {
   for (let i = 0; i < 4; i++) {
     ctx.save()
-    const x = i % 2,
-      y = i >> 1
-    ctx.translate(2 * w * x, 2 * h * y)
+    const x = i % 2, y = i >> 1
+    ctx.translate(2 * image.width * x, 2 * image.height * y)
     ctx.scale(x ? -1 : 1, y ? -1 : 1)
-    ctx.drawImage(src, 0, 0)
+    ctx.drawImage(image, 0, 0)
     ctx.restore()
   }
 }
-function render() {
-  const w = source.width,
-    h = source.height,
-    m = val('mode'),
-    s = [1, 3, 2][m]
-  const p = (...a) => src.getImageData(...a).data
-  $('readout').textContent =
-    tr('Mean RGB gap', 'RGB 平均差') +
-    ' / 255\n↔ ' +
-    mismatch(p(0, 0, 1, h), p(w - 1, 0, 1, h)) +
-    '   ↕ ' +
-    mismatch(p(0, 0, w, 1), p(0, h - 1, w, 1))
-  art.width = s * w
-  art.height = s * h
-  const x = Math.floor(w / 2),
-    y = Math.floor(h / 2)
-  if (m === 2) mirror(g, source)
-  else
-    for (let i = 0; i < (m ? 3 : 2); i++)
-      for (let j = 0; j < (m ? 3 : 2); j++)
-        g.drawImage(
-          source,
-          m ? i * w : x - w + i * w,
-          m ? j * h : y - h + j * h,
-        )
-  if ($('lines').checked) {
-    g.strokeStyle = '#c4f56e'
-    g.lineWidth = Math.max(1, art.width / 550)
-    g.setLineDash([5 * g.lineWidth, 3 * g.lineWidth])
-    g.beginPath()
-    for (let i = 1; i < Math.max(2, s); i++) {
-      g.moveTo(m ? w * i : x, 0)
-      g.lineTo(m ? w * i : x, art.height)
-      g.moveTo(0, m ? h * i : y)
-      g.lineTo(art.width, m ? h * i : y)
-    }
-    g.stroke()
-  }
-  $('status').textContent = invalid
-    ? tr(
-        'Unsupported file. Previous image retained.',
-        '文件不受支持，已保留原图',
-      )
-    : tr('Mirror output  ', '导出尺寸  ') + 2 * w + ' × ' + 2 * h
-}
-$('save').onclick = () => {
-  const c = document.createElement('canvas')
-  c.width = source.width * 2
-  c.height = source.height * 2
-  mirror(c.getContext('2d'), source)
-  png(c, 'seam-lattice')
-}
-sample()
 
-init()
+$('save').onclick = async () => {
+  const image = source
+  const wasFocused = document.activeElement === $('save')
+  exportStatus = 'saving'
+  showStatus()
+  try {
+    const c = canvas(image.width * 2, image.height * 2)
+    mirror(c.getContext('2d'), image)
+    const blob = await new Promise(resolve => c.toBlob(resolve, 'image/png'))
+    if (!blob) throw Error()
+    const link = document.createElement('a')
+    const url = URL.createObjectURL(blob)
+    link.href = url
+    link.download = 'seam-lattice.png'
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+    link.click()
+    if (source === image) exportStatus = ''
+  } catch {
+    if (source === image) exportStatus = 'exportError'
+  }
+  showStatus()
+  if (wasFocused && document.activeElement === document.body && source === image)
+    $('save').focus({ preventScroll: true })
+}
+
+function drawPreview() {
+  const { width: w, height: h } = source
+  const m = mode()
+  const scale = [1, 3, 2][m]
+  art.width = scale * w
+  art.height = scale * h
+  $('surface').style.setProperty('--ratio', w / h)
+  const ctx = art.getContext('2d')
+  if (m === 2) mirror(ctx, source)
+  else {
+    const count = m === 1 ? 3 : 2
+    const dx = m === 1 ? 0 : Math.floor(w / 2) - w
+    const dy = m === 1 ? 0 : Math.floor(h / 2) - h
+    for (let i = 0; i < count; i++)
+      for (let j = 0; j < count; j++)
+        ctx.drawImage(source, dx + i * w, dy + j * h)
+  }
+  $('mirrorNote').hidden = m !== 2
+  $('lines').disabled = !direction && m === 0
+}
+
+// SVG uses preview percentages for positions and screen pixels for strokes.
+// Neither the source nor the preview bitmap ever contains a guide.
+function drawGuides() {
+  const overlay = $('guides')
+  overlay.replaceChildren()
+  if (!$('lines').checked || $('lines').disabled) return
+  const m = mode()
+  const { width: w, height: h } = source
+  function mark(tag, attrs) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value)
+    overlay.append(el)
+  }
+  const x = px => 100 * px / art.width + '%'
+  const y = py => 100 * py / art.height + '%'
+  for (let i = 1; i <= (m === 1 ? 2 : 1); i++) {
+    const cx = x(m ? w * i : Math.floor(w / 2))
+    const cy = y(m ? h * i : Math.floor(h / 2))
+    if (w > 1 || m) mark('line', { x1: cx, x2: cx, y2: '100%' })
+    if (h > 1 || m) mark('line', { y1: cy, y2: cy, x2: '100%' })
+  }
+  for (const [cx, cy] of guidePoints(direction, selected[direction], w, h, m)) {
+    mark('circle', { cx: x(cx), cy: y(cy), r: 8 })
+    mark('circle', { cx: x(cx), cy: y(cy), r: 2 })
+  }
+}
+
+function drawZoom(index) {
+  const { width: w, height: h } = source
+  const lr = direction === 'lr'
+  const { depth, span, start } = detailWindow(direction, index, w, h)
+  const zoom = $('zoom')
+  const cell = 32
+  zoom.width = (lr ? 2 * depth : span) * cell
+  zoom.height = (lr ? span : 2 * depth) * cell
+  const ctx = zoom.getContext('2d')
+  ctx.imageSmoothingEnabled = false
+  const cols = lr ? depth : span, rows = lr ? span : depth
+  for (let i = 0; i < 2; i++) {
+    const x = lr ? (i ? 0 : w - depth) : start
+    const y = lr ? start : (i ? 0 : h - depth)
+    ctx.drawImage(source, x, y, cols, rows,
+      lr ? i * depth * cell : 0, lr ? 0 : i * depth * cell, cols * cell, rows * cell)
+  }
+  if (!$('lines').checked) return
+  ctx.strokeStyle = 'rgba(127,127,127,.45)'
+  for (let x = 0; x < zoom.width; x += cell)
+    for (let y = 0; y < zoom.height; y += cell)
+      ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1)
+  for (const offset of [depth - 1, depth]) {
+    const x = (lr ? offset : index - start) * cell
+    const y = (lr ? index - start : offset) * cell
+    ctx.lineWidth = 4
+    ctx.strokeStyle = '#101918'
+    ctx.strokeRect(x + 2, y + 2, cell - 4, cell - 4)
+    ctx.lineWidth = 2
+    ctx.strokeStyle = '#fff'
+    ctx.strokeRect(x + 3, y + 3, cell - 6, cell - 6)
+  }
+}
+
+function dimensions(w, h) {
+  return w + ' × ' + h + ' ' + t('unit')
+}
+
+function refreshText() {
+  const { width: w, height: h } = source
+  showStatus()
+  $('sourceName').textContent = fileName || t('demo')
+  $('sourceName').title = fileName
+  $('size').textContent = dimensions(w, h) + (originalSize
+    ? ' · ' + t('scaled', { size: dimensions(...originalSize) }) : '')
+  $('outputSize').textContent = t('output') + ' · ' + dimensions(w * 2, h * 2)
+  art.setAttribute('aria-label', $('mode').selectedOptions[0].textContent)
+  for (const key of ['lr', 'tb']) {
+    const edge = profiles[key]
+    $(key).disabled = !edge
+    $(key).setAttribute('aria-pressed', direction === key)
+    $(key + 'Mean').textContent = edge
+      ? gapText(edge.mean) : t(key === 'lr' ? 'oneCol' : 'oneRow')
+  }
+  const profile = profiles[direction]
+  $('detail').hidden = !profile
+  $('empty').hidden = !!profile?.peaks.length
+  $('empty').textContent = profile ? t('equal') : t('tiny')
+  $('surface').classList.toggle('interactive', !!profile)
+  const lr = direction === 'lr'
+  const axis = lr ? 'Y' : 'X'
+  const axisName = t(lr ? 'row' : 'column')
+  const focusedPeak = document.activeElement.closest('#peaks button')?.dataset.index
+  $('peaks').replaceChildren()
+  for (const { index, end, gap } of profile?.peaks ?? []) {
+    const li = document.createElement('li')
+    const button = document.createElement('button')
+    button.dataset.index = index
+    button.dataset.end = end
+    const range = index === end ? '' : '–' + end
+    const label = document.createElement('span')
+    label.textContent = axis + '=' + index
+    if (range) {
+      const to = document.createElement('span')
+      to.textContent = range
+      label.append(to)
+    }
+    const bar = document.createElement('i')
+    bar.style.setProperty('--fill', 100 * gap / 255 + '%')
+    const value = document.createElement('b')
+    value.textContent = gapText(gap)
+    button.append(label, ' ', bar, value)
+    // Keep the full visible coordinate and localized score together for voice control.
+    button.setAttribute('aria-label',
+      [button.textContent, t(direction), axisName, t('gap') + ' / 255'].join(' · '))
+    button.onclick = () => selectPoint(index)
+    li.append(button)
+    $('peaks').append(li)
+    if (button.dataset.index === focusedPeak) button.focus({ preventScroll: true })
+  }
+  if (!profile) {
+    $('location').textContent = ''
+    drawGuides()
+    return
+  }
+  $('detailTitle').textContent = t(lr ? 'vertical' : 'horizontal')
+  $('axis').textContent = axis
+  position.setAttribute('aria-label', axisName)
+  position.max = profile.gaps.length - 1
+  position.disabled = profile.gaps.length === 1
+  $('coords').textContent = position.disabled ? t('single') : t('coords', {
+    axis: t(lr ? 'rowName' : 'columnName'), max: position.max,
+  })
+  selectPoint(selected[direction])
+}
+
+function selectPoint(index) {
+  const lr = direction === 'lr'
+  const profile = profiles[direction]
+  const max = profile.gaps.length - 1
+  selected[direction] = index
+  position.value = index
+  const focused = document.activeElement
+  $('prev').disabled = index === 0
+  $('next').disabled = index === max
+  if ((focused === $('prev') || focused === $('next')) && focused.disabled)
+    position.focus({ preventScroll: true })
+  for (const button of $('peaks').querySelectorAll('button')) {
+    const { index: start, end } = button.dataset
+    button.setAttribute('aria-pressed', index >= Number(start) && index <= Number(end))
+  }
+  $('location').textContent = t(direction) + ' · ' + (lr ? 'Y=' : 'X=') + index
+  $('pairGap').textContent = gapText(profile.gaps[index]) + ' / 255'
+  const points = edgePair(direction, index, source.width, source.height)
+  const names = lr ? ['right', 'left'] : ['bottom', 'top']
+  points.forEach(([x, y], i) => {
+    const id = i === 0 ? 'A' : 'B'
+    const rgba = src.getImageData(x, y, 1, 1).data
+    $('point' + id).textContent = t(names[i]) + ' (' + x + ', ' + y + ')'
+    $('color' + id).textContent = 'RGBA ' + rgba.join(', ')
+    $('chip' + id).style.backgroundColor =
+      'rgba(' + rgba.slice(0, 3).join(',') + ',' + rgba[3] / 255 + ')'
+  })
+  $('zoom').setAttribute('aria-label', t('zoom') + ' · ' + $('location').textContent)
+  drawGuides()
+  drawZoom(index)
+}
+
+for (const key of ['lr', 'tb']) {
+  $(key).onclick = () => {
+    direction = key
+    refreshText()
+  }
+}
+$('mode').onchange = () => {
+  drawPreview()
+  art.setAttribute('aria-label', $('mode').selectedOptions[0].textContent)
+  drawGuides()
+}
+$('lines').onchange = () => {
+  drawGuides()
+  if (direction) drawZoom(selected[direction])
+}
+art.onclick = event => {
+  if (!direction) return
+  const rect = art.getBoundingClientRect()
+  const lr = direction === 'lr'
+  const fraction = lr
+    ? (event.clientY - rect.top) / rect.height
+    : (event.clientX - rect.left) / rect.width
+  const size = lr ? art.height : art.width
+  const pixel = Math.max(0, Math.min(size - 1, Math.floor(fraction * size)))
+  selectPoint(sourcePosition(pixel, lr ? source.height : source.width, mode()))
+}
+$('prev').onclick = () => selectPoint(selected[direction] - 1)
+$('next').onclick = () => selectPoint(selected[direction] + 1)
+position.oninput = () => {
+  if (position.value && position.validity.valid) selectPoint(position.valueAsNumber)
+}
+function commitPosition() {
+  if (!direction || position.disabled) return
+  const n = position.valueAsNumber
+  selectPoint(Number.isFinite(n)
+    ? Math.max(0, Math.min(Number(position.max), Math.round(n)))
+    : selected[direction])
+}
+position.onblur = commitPosition
+position.onkeydown = event => {
+  if (event.key === 'Enter') commitPosition()
+  if (event.key === 'Escape') position.value = selected[direction]
+}
+
+setLanguage()
+sample()
