@@ -53,14 +53,72 @@ function inspectEdges(w, h, read) {
   }
 }
 
-// Half shift moves the source origin by floor(size / 2), also for odd sizes.
-function sourcePosition(pixel, length, mode) {
-  if (mode === 0) return (pixel + length - Math.floor(length / 2)) % length
-  if (mode === 1) return pixel % length
+function halfShift(w, h) {
+  return { x: Math.floor(w / 2), y: Math.floor(h / 2) }
+}
+
+function wrap(pixel, length) {
+  return ((pixel % length) + length) % length
+}
+
+// Keep a negative direction in the controls. Only raster coordinates wrap
+// into the positive range. Round ties symmetrically for left/up drags.
+function signedOffset(value, length) {
+  const magnitude = Math.round(Math.abs(value))
+  if (!Number.isSafeInteger(magnitude)) return null
+  return Math.sign(value) * (magnitude % length) || 0
+}
+
+function dragOffset(start, dx, dy, rect, w, h) {
+  if (!rect.width || !rect.height) return start
+  const x = signedOffset(dx * w / rect.width, w)
+  const y = signedOffset(dy * h / rect.height, h)
+  return {
+    x: signedOffset(start.x + x, w),
+    y: signedOffset(start.y + y, h),
+  }
+}
+
+// The preview and PNG share one integer-only, unscaled draw. Clear the
+// previous frame first so partially transparent pixels never accumulate.
+function paintShift(ctx, image, offset) {
+  const { width: w, height: h } = image
+  const x = wrap(offset.x, w), y = wrap(offset.y, h)
+  ctx.clearRect(0, 0, w, h)
+  ctx.drawImage(image, x, y)
+  if (x) ctx.drawImage(image, x - w, y)
+  if (y) ctx.drawImage(image, x, y - h)
+  if (x && y) ctx.drawImage(image, x - w, y - h)
+}
+
+function sourcePosition(pixel, length, mode, offset = Math.floor(length / 2)) {
+  if (mode === 0) return wrap(pixel - offset, length)
+  if (mode === 1) return wrap(pixel, length)
   return pixel < length ? pixel : 2 * length - pixel - 1
 }
 
-function guidePoints(direction, index, w, h, mode) {
+function pickPixel(fx, fy, w, h, mode, offset) {
+  const scale = [1, 3, 2][mode]
+  const pixel = (fraction, length) =>
+    Math.min(length * scale - 1, Math.max(0, Math.floor(fraction * length * scale)))
+  const viewX = pixel(fx, w), viewY = pixel(fy, h)
+  return {
+    x: sourcePosition(viewX, w, mode, offset.x),
+    y: sourcePosition(viewY, h, mode, offset.y),
+    viewX, viewY,
+  }
+}
+
+function guideLines(length, mode, offset) {
+  if (mode === 1) return [length, 2 * length]
+  if (mode === 2) return [length]
+  if (length === 1) return []
+  const join = wrap(offset, length)
+  // With no shift on this axis, the two edges lie on opposite borders.
+  return join === 0 ? [0, length] : [join]
+}
+
+function guidePoints(direction, index, w, h, mode, offset = halfShift(w, h)) {
   if (mode === 2 || !direction) return []
   const lr = direction === 'lr'
   const across = lr ? w : h
@@ -69,11 +127,9 @@ function guidePoints(direction, index, w, h, mode) {
   function add(x, y) {
     positions.push(lr ? [x, y] : [y, x])
   }
-  if (mode === 0) {
-    add(Math.floor(across / 2), (index + Math.floor(along / 2)) % along + 0.5)
-  } else {
-    for (let i = 1; i <= 2; i++)
-      for (let j = 0; j < 3; j++) add(i * across, j * along + index + 0.5)
+  for (const join of guideLines(across, mode, lr ? offset.x : offset.y)) {
+    if (mode === 0) add(join, wrap(index + (lr ? offset.y : offset.x), along) + 0.5)
+    else for (let j = 0; j < 3; j++) add(join, j * along + index + 0.5)
   }
   return positions
 }
@@ -92,4 +148,5 @@ function detailWindow(direction, index, w, h) {
 if (typeof module !== 'undefined')
   module.exports = {
     mismatch, edgeProfile, inspectEdges, edgePair, sourcePosition, guidePoints, detailWindow,
+    halfShift, wrap, signedOffset, dragOffset, paintShift, pickPixel, guideLines,
   }

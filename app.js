@@ -5,8 +5,11 @@ const art = $('art')
 const position = $('position')
 const lang = $('lang')
 const mode = () => Number($('mode').value)
+$('touchOption').hidden = !(navigator.maxTouchPoints || matchMedia('(any-pointer: coarse)').matches)
 let locale, formatNumber
 let source, src, profiles, direction, selected, originalSize, fileName
+let offset, picked, drag
+let suppressClick = false
 let epoch = 0
 let loadStatus = ''
 let exportStatus = ''
@@ -59,8 +62,11 @@ function useImage(image, name, size) {
   const { width: w, height: h } = image
   const ctx = image.getContext('2d', { willReadFrequently: true })
   const edges = inspectEdges(w, h, (...args) => ctx.getImageData(...args).data)
+  endDrag()
   source = image
   src = ctx
+  offset = halfShift(w, h)
+  picked = null
   profiles = edges
   fileName = name
   originalSize = size
@@ -156,7 +162,9 @@ $('file').onchange = async event => {
 function showStatus() {
   $('status').textContent = loadStatus ? t(loadStatus) : ''
   $('exportStatus').textContent = exportStatus ? t(exportStatus) : ''
-  $('save').disabled = loadStatus === 'loading' || exportStatus === 'saving'
+  $('exportStatus').classList.toggle('ready', exportStatus === 'ready')
+  const busy = loadStatus === 'loading' || exportStatus === 'saving'
+  $('save').disabled = $('saveShift').disabled = busy
 }
 
 function mirror(ctx, image) {
@@ -170,30 +178,36 @@ function mirror(ctx, image) {
   }
 }
 
-$('save').onclick = async () => {
+async function savePNG(shifted) {
   const image = source
-  const wasFocused = document.activeElement === $('save')
+  const button = shifted ? $('saveShift') : $('save')
+  const wasFocused = document.activeElement === button
+  const scale = shifted ? 1 : 2
   exportStatus = 'saving'
   showStatus()
   try {
-    const c = canvas(image.width * 2, image.height * 2)
-    mirror(c.getContext('2d'), image)
+    const c = canvas(image.width * scale, image.height * scale)
+    if (shifted) paintShift(c.getContext('2d'), image, offset)
+    else mirror(c.getContext('2d'), image)
     const blob = await new Promise(resolve => c.toBlob(resolve, 'image/png'))
+    if (source !== image) return
     if (!blob) throw Error()
     const link = document.createElement('a')
     const url = URL.createObjectURL(blob)
     link.href = url
-    link.download = 'seam-lattice.png'
+    link.download = shifted ? 'seam-lattice-shifted.png' : 'seam-lattice.png'
     setTimeout(() => URL.revokeObjectURL(url), 30000)
     link.click()
-    if (source === image) exportStatus = ''
+    exportStatus = 'ready'
   } catch {
     if (source === image) exportStatus = 'exportError'
   }
   showStatus()
   if (wasFocused && document.activeElement === document.body && source === image)
-    $('save').focus({ preventScroll: true })
+    button.focus({ preventScroll: true })
 }
+$('save').onclick = () => savePNG(false)
+$('saveShift').onclick = () => savePNG(true)
 
 function drawPreview() {
   const { width: w, height: h } = source
@@ -203,17 +217,52 @@ function drawPreview() {
   art.height = scale * h
   $('surface').style.setProperty('--ratio', w / h)
   const ctx = art.getContext('2d')
-  if (m === 2) mirror(ctx, source)
+  if (m === 0) paintShift(ctx, source, offset)
+  else if (m === 2) mirror(ctx, source)
   else {
-    const count = m === 1 ? 3 : 2
-    const dx = m === 1 ? 0 : Math.floor(w / 2) - w
-    const dy = m === 1 ? 0 : Math.floor(h / 2) - h
-    for (let i = 0; i < count; i++)
-      for (let j = 0; j < count; j++)
-        ctx.drawImage(source, dx + i * w, dy + j * h)
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3; j++)
+        ctx.drawImage(source, i * w, j * h)
   }
   $('mirrorNote').hidden = m !== 2
   $('lines').disabled = !direction && m === 0
+  $('shiftExport').hidden = $('shiftControls').hidden = m !== 0
+  $('offsetX').disabled = w === 1
+  $('offsetY').disabled = h === 1
+  $('halfShift').disabled = $('zeroShift').disabled = $('touchDrag').disabled = !direction
+  art.classList.toggle('movable', m === 0 && !!direction)
+  art.tabIndex = m === 0 ? 0 : -1
+  art.setAttribute('aria-describedby', m === 0 ? 'caption shiftHint shiftKeys shiftStatus' : 'caption')
+  syncOffset()
+}
+
+function updateShiftHint() {
+  const touch = $('touchDrag').checked
+  art.classList.toggle('touch-drag', mode() === 0 && !!direction && touch)
+  const hint = $('touchOption').hidden ? 'shiftHint' : touch ? 'dragHint' : 'scrollHint'
+  $('shiftHint').textContent = t(direction ? hint : 'tiny')
+}
+
+function syncOffset(editing) {
+  if (editing !== 'x') $('offsetX').value = offset.x
+  if (editing !== 'y') $('offsetY').value = offset.y
+  const description = 'X=' + offset.x + ', Y=' + offset.y + ' ' + t('unit')
+  if (!drag && $('shiftStatus').textContent !== description)
+    $('shiftStatus').textContent = description
+}
+
+function setOffset(next, editing) {
+  if (mode() !== 0) return
+  const changed = next.x !== offset.x || next.y !== offset.y
+  offset = next
+  syncOffset(editing)
+  if (!changed) return
+  if (exportStatus === 'ready') {
+    exportStatus = ''
+    showStatus()
+  }
+  paintShift(art.getContext('2d'), source, offset)
+  drawGuides()
 }
 
 // SVG uses preview percentages for positions and screen pixels for strokes.
@@ -231,15 +280,21 @@ function drawGuides() {
   }
   const x = px => 100 * px / art.width + '%'
   const y = py => 100 * py / art.height + '%'
-  for (let i = 1; i <= (m === 1 ? 2 : 1); i++) {
-    const cx = x(m ? w * i : Math.floor(w / 2))
-    const cy = y(m ? h * i : Math.floor(h / 2))
-    if (w > 1 || m) mark('line', { x1: cx, x2: cx, y2: '100%' })
-    if (h > 1 || m) mark('line', { y1: cy, y2: cy, x2: '100%' })
-  }
-  for (const [cx, cy] of guidePoints(direction, selected[direction], w, h, m)) {
+  for (const cx of guideLines(w, m, offset.x))
+    mark('line', { x1: x(cx), x2: x(cx), y2: '100%' })
+  for (const cy of guideLines(h, m, offset.y))
+    mark('line', { y1: y(cy), y2: y(cy), x2: '100%' })
+  for (const [cx, cy] of guidePoints(direction, selected[direction], w, h, m, offset)) {
     mark('circle', { cx: x(cx), cy: y(cy), r: 8 })
     mark('circle', { cx: x(cx), cy: y(cy), r: 2 })
+  }
+  if (picked) {
+    const px = m === 0 ? wrap(picked.x + offset.x, w) : picked.viewX
+    const py = m === 0 ? wrap(picked.y + offset.y, h) : picked.viewY
+    mark('rect', {
+      id: 'sampleMarker', x: x(px + 0.5), y: y(py + 0.5),
+      width: 10, height: 10, transform: 'translate(-5 -5)',
+    })
   }
 }
 
@@ -281,6 +336,19 @@ function dimensions(w, h) {
   return w + ' × ' + h + ' ' + t('unit')
 }
 
+function showPixel(x, y, label, pointId, colorId, chipId) {
+  const rgba = src.getImageData(x, y, 1, 1).data
+  $(pointId).textContent = t(label) + ' (' + x + ', ' + y + ')'
+  $(colorId).textContent = 'RGBA ' + rgba.join(', ')
+  $(chipId).style.backgroundColor =
+    'rgba(' + rgba.slice(0, 3).join(',') + ',' + rgba[3] / 255 + ')'
+}
+
+function showSample() {
+  $('pixelSample').hidden = !picked
+  if (picked) showPixel(picked.x, picked.y, 'samplePoint', 'samplePoint', 'sampleColor', 'sampleChip')
+}
+
 function refreshText() {
   const { width: w, height: h } = source
   showStatus()
@@ -289,6 +357,10 @@ function refreshText() {
   $('size').textContent = dimensions(w, h) + (originalSize
     ? ' · ' + t('scaled', { size: dimensions(...originalSize) }) : '')
   $('outputSize').textContent = t('output') + ' · ' + dimensions(w * 2, h * 2)
+  $('shiftSize').textContent = t('output') + ' · ' + dimensions(w, h)
+  updateShiftHint()
+  syncOffset()
+  showSample()
   art.setAttribute('aria-label', $('mode').selectedOptions[0].textContent)
   for (const key of ['lr', 'tb']) {
     const edge = profiles[key]
@@ -353,6 +425,10 @@ function selectPoint(index) {
   const lr = direction === 'lr'
   const profile = profiles[direction]
   const max = profile.gaps.length - 1
+  if (picked && index !== (lr ? picked.y : picked.x)) {
+    picked = null
+    showSample()
+  }
   selected[direction] = index
   position.value = index
   const focused = document.activeElement
@@ -370,11 +446,7 @@ function selectPoint(index) {
   const names = lr ? ['right', 'left'] : ['bottom', 'top']
   points.forEach(([x, y], i) => {
     const id = i === 0 ? 'A' : 'B'
-    const rgba = src.getImageData(x, y, 1, 1).data
-    $('point' + id).textContent = t(names[i]) + ' (' + x + ', ' + y + ')'
-    $('color' + id).textContent = 'RGBA ' + rgba.join(', ')
-    $('chip' + id).style.backgroundColor =
-      'rgba(' + rgba.slice(0, 3).join(',') + ',' + rgba[3] / 255 + ')'
+    showPixel(x, y, names[i], 'point' + id, 'color' + id, 'chip' + id)
   })
   $('zoom').setAttribute('aria-label', t('zoom') + ' · ' + $('location').textContent)
   drawGuides()
@@ -388,7 +460,11 @@ for (const key of ['lr', 'tb']) {
   }
 }
 $('mode').onchange = () => {
+  endDrag()
+  picked = null
+  showSample()
   drawPreview()
+  updateShiftHint()
   art.setAttribute('aria-label', $('mode').selectedOptions[0].textContent)
   drawGuides()
 }
@@ -396,16 +472,100 @@ $('lines').onchange = () => {
   drawGuides()
   if (direction) drawZoom(selected[direction])
 }
+$('halfShift').onclick = () => setOffset(halfShift(source.width, source.height))
+$('zeroShift').onclick = () => setOffset({ x: 0, y: 0 })
+$('touchDrag').onchange = updateShiftHint
+
+for (const axis of ['x', 'y']) {
+  const field = $(axis === 'x' ? 'offsetX' : 'offsetY')
+  function apply(commit) {
+    const value = field.valueAsNumber
+    if (!commit && !Number.isSafeInteger(value)) return
+    const length = axis === 'x' ? source.width : source.height
+    const next = signedOffset(value, length) ?? offset[axis]
+    setOffset({ ...offset, [axis]: next }, commit ? null : axis)
+  }
+  field.oninput = () => apply(false)
+  field.onchange = field.onblur = () => apply(true)
+  field.onkeydown = event => {
+    if (event.key === 'Enter') apply(true)
+    if (event.key === 'Escape') field.value = offset[axis]
+  }
+}
+
+function sampleAt(fx, fy) {
+  picked = pickPixel(fx, fy, source.width, source.height, mode(), offset)
+  showSample()
+  if (direction) selectPoint(direction === 'lr' ? picked.y : picked.x)
+  else drawGuides()
+}
+
+// Use the original CSS bounds and total displacement, not the sum of rounded
+// pointer deltas. Tiny movements still count as clicks, including on touch.
+art.onpointerdown = event => {
+  if (!event.isPrimary || event.button !== 0 || drag) return
+  suppressClick = false
+  if (mode() !== 0 || !direction) return
+  if (event.pointerType === 'touch' && !$('touchDrag').checked) return
+  drag = {
+    id: event.pointerId, start: offset, rect: art.getBoundingClientRect(),
+    x: event.clientX, y: event.clientY, moved: false,
+  }
+  art.setPointerCapture(event.pointerId)
+}
+function moveDrag(event) {
+  if (!drag || event.pointerId !== drag.id) return
+  const dx = event.clientX - drag.x, dy = event.clientY - drag.y
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return
+  drag.moved = true
+  art.classList.add('dragging')
+  setOffset(dragOffset(drag.start, dx, dy, drag.rect, source.width, source.height))
+}
+function endDrag(cancel = false) {
+  if (!drag) return
+  const { id, moved, start } = drag
+  drag = null
+  suppressClick = moved || cancel
+  art.classList.remove('dragging')
+  if (art.hasPointerCapture(id)) art.releasePointerCapture(id)
+  if (cancel) setOffset(start)
+  else syncOffset()
+}
+art.onpointermove = moveDrag
+art.onpointerup = event => {
+  if (event.pointerId !== drag?.id) return
+  moveDrag(event)
+  endDrag()
+}
+art.onpointercancel = art.onlostpointercapture = event => {
+  if (event.pointerId === drag?.id) endDrag(true)
+}
+window.addEventListener('blur', () => endDrag(true))
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && drag) endDrag(true)
+})
 art.onclick = event => {
-  if (!direction) return
+  if (suppressClick) return
   const rect = art.getBoundingClientRect()
-  const lr = direction === 'lr'
-  const fraction = lr
-    ? (event.clientY - rect.top) / rect.height
-    : (event.clientX - rect.left) / rect.width
-  const size = lr ? art.height : art.width
-  const pixel = Math.max(0, Math.min(size - 1, Math.floor(fraction * size)))
-  selectPoint(sourcePosition(pixel, lr ? source.height : source.width, mode()))
+  sampleAt((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height)
+}
+art.onkeydown = event => {
+  if (mode() !== 0 || event.altKey || event.ctrlKey || event.metaKey) return
+  if (drag) return
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    sampleAt(0.5, 0.5)
+    return
+  }
+  const step = event.shiftKey ? 10 : 1
+  const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0
+  const dy = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0
+  if ((!dx && !dy) || !direction) return
+  event.preventDefault()
+  setOffset({
+    x: signedOffset(offset.x + dx, source.width),
+    y: signedOffset(offset.y + dy, source.height),
+  })
 }
 $('prev').onclick = () => selectPoint(selected[direction] - 1)
 $('next').onclick = () => selectPoint(selected[direction] + 1)
