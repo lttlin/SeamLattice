@@ -67,12 +67,40 @@
               <svg id="guides" aria-hidden="true"></svg>
             </div>
           </div>
+          <div id="shiftControls" role="group" data-label="shift">
+            <div class="offsets">
+              <label>
+                <span>X <span aria-hidden="true">→</span></span>
+                <input id="offsetX" type="number" step="1" data-label="offsetX" />
+              </label>
+              <label>
+                <span>Y <span aria-hidden="true">↓</span></span>
+                <input id="offsetY" type="number" step="1" data-label="offsetY" />
+              </label>
+              <button id="halfShift" data-t="half"></button>
+              <button id="zeroShift" data-t="zero"></button>
+            </div>
+            <div class="shift-help">
+              <label class="check" id="touchOption" hidden>
+                <input type="checkbox" id="touchDrag" aria-describedby="shiftHint" />
+                <span data-t="touchDrag"></span>
+              </label>
+              <p id="shiftHint"></p>
+              <span id="shiftKeys" class="sr-only" data-t="shiftKeys"></span>
+              <span id="shiftStatus" class="sr-only" role="status"></span>
+            </div>
+          </div>
+          <p id="mirrorNote" data-t="mirrorNote" hidden></p>
           <figcaption id="caption">
             <bdi id="sourceName"></bdi>
             <span id="size"></span>
             <span id="location"></span>
+            <span id="pixelSample" role="status" hidden>
+              <span class="chip" aria-hidden="true"><i id="sampleChip"></i></span>
+              <b id="samplePoint"></b>
+              <span id="sampleColor"></span>
+            </span>
           </figcaption>
-          <p id="mirrorNote" data-t="mirrorNote" hidden></p>
         </figure>
         <section id="readout" aria-labelledby="meanTitle">
           <div class="heading">
@@ -123,6 +151,13 @@
           <p id="coords"></p>
         </section>
         <div class="export">
+          <div id="shiftExport">
+            <button id="saveShift" class="main" aria-describedby="shiftSize">
+              <span data-t="saveShift"></span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M3 16v5h18v-5"/></svg>
+            </button>
+            <small id="shiftSize"></small>
+          </div>
           <button id="save" class="main">
             <span data-t="save"></span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M3 16v5h18v-5"/></svg>
