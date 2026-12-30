@@ -57,6 +57,15 @@ function halfShift(w, h) {
   return { x: Math.floor(w / 2), y: Math.floor(h / 2) }
 }
 
+// Center the join between pixels across the seam, and the selected pixel
+// along it. Use the same integer midpoint as half shift and center sampling.
+function centerPairOffset(direction, index, w, h) {
+  const center = halfShift(w, h)
+  if (direction === 'lr') center.y -= index
+  else center.x -= index
+  return center
+}
+
 function wrap(pixel, length) {
   return ((pixel % length) + length) % length
 }
@@ -148,5 +157,5 @@ function detailWindow(direction, index, w, h) {
 if (typeof module !== 'undefined')
   module.exports = {
     mismatch, edgeProfile, inspectEdges, edgePair, sourcePosition, guidePoints, detailWindow,
-    halfShift, wrap, signedOffset, dragOffset, paintShift, pickPixel, guideLines,
+    halfShift, centerPairOffset, wrap, signedOffset, dragOffset, paintShift, pickPixel, guideLines,
   }

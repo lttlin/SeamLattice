@@ -3,7 +3,7 @@ import test from 'node:test'
 import core from '../core.js'
 
 const {
-  halfShift, wrap, signedOffset, dragOffset, paintShift, guideLines, guidePoints,
+  halfShift, centerPairOffset, wrap, signedOffset, dragOffset, paintShift, guideLines, guidePoints,
   pickPixel, sourcePosition, edgePair,
 } = core
 
@@ -119,6 +119,28 @@ test('valley offsets place the original joins, selected row and center sample pr
     { viewX: 400, viewY: 300, x: 511, y: 150 })
   assert.deepEqual(guideLines(800, 0, 0), [0, 800])
   assert.deepEqual(guideLines(600, 0, -600), [0, 600])
+})
+
+test('centering uses the exact valley row or column, including the end of a ranked range', () => {
+  assert.deepEqual(centerPairOffset('lr', 466, 800, 600), { x: 400, y: -166 })
+  assert.deepEqual(centerPairOffset('lr', 470, 800, 600), { x: 400, y: -170 })
+  assert.deepEqual(centerPairOffset('tb', 511, 800, 600), { x: -111, y: 300 })
+})
+
+test('the two central samples straddle the chosen seam on odd and single-axis tiles', () => {
+  for (const [w, h, direction] of [[5, 3, 'lr'], [3, 7, 'tb'], [2, 1, 'lr'], [1, 3, 'tb']]) {
+    const lr = direction === 'lr'
+    const pixels = Array.from({ length: w * h }, (_, i) => [i % w, Math.floor(i / w)])
+    const x = Math.floor(w / 2), y = Math.floor(h / 2)
+    for (const index of [0, (lr ? h : w) - 1]) {
+      const offset = centerPairOffset(direction, index, w, h)
+      const view = raster({ width: w, height: h, pixels }, offset)
+      const middle = y * w + x
+      assert.deepEqual([view[middle - (lr ? 1 : w)], view[middle]], edgePair(direction, index, w, h))
+      assert.deepEqual(guidePoints(direction, index, w, h, 0, offset),
+        [lr ? [x, y + 0.5] : [x + 0.5, y]])
+    }
+  }
 })
 
 test('repeat and mirror samples ignore stored shifts and clamp clicks on the outer border', () => {

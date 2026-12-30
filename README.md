@@ -17,8 +17,9 @@ Slide a texture in either direction, then inspect the exact pixels that meet whe
 
 1. Open the valley sample in **Wrap shift** and choose **Left / right**. It starts at a half shift of X = 400 and Y = 300. The dashed vertical line marks the join.
 2. In **Largest gaps**, choose `Y=466–470`. The ring marks the first row in that range. The close-up shows the rightmost pixel at `(799, 466)` beside the leftmost one at `(0, 466)`.
-3. Step through the range with **−** and **+**, use the arrow keys in the coordinate field, or type a row number. You can also click a row in the preview. The readout gives both coordinates, the RGBA values (0–255) and the difference.
-4. Turn off **Show guides and markers** to follow the horizon through the join. Try **3 × 3 repeat**, then **Mirror** to judge whether the symmetry suits the material.
+3. Choose **Center pair** below the two colors. Wrap shift places row 466 at the center with offsets X = 400 and Y = −166. **Restore view** brings back your previous preview mode and offsets. Changing the offsets, preview mode, edge pair or image manually clears this return point.
+4. Step through the range with **−** and **+**, use the arrow keys in the coordinate field, or type a row number. You can also click a row in the preview. The readout gives both coordinates, the RGBA values (0–255) and the difference.
+5. Turn off **Show guides and markers** to follow the horizon through the join. Try **3 × 3 repeat**, then **Mirror** to judge whether the symmetry suits the material.
 
 ## Move a join and sample its color
 

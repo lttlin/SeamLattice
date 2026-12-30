@@ -8,7 +8,7 @@ const mode = () => Number($('mode').value)
 $('touchOption').hidden = !(navigator.maxTouchPoints || matchMedia('(any-pointer: coarse)').matches)
 let locale, formatNumber
 let source, src, profiles, direction, selected, originalSize, fileName
-let offset, picked, drag
+let offset, picked, drag, previousView
 let suppressClick = false
 let epoch = 0
 let loadStatus = ''
@@ -63,6 +63,7 @@ function useImage(image, name, size) {
   const ctx = image.getContext('2d', { willReadFrequently: true })
   const edges = inspectEdges(w, h, (...args) => ctx.getImageData(...args).data)
   endDrag()
+  clearReturnView()
   source = image
   src = ctx
   offset = halfShift(w, h)
@@ -257,6 +258,7 @@ function setOffset(next, editing) {
   offset = next
   syncOffset(editing)
   if (!changed) return
+  clearReturnView()
   if (exportStatus === 'ready') {
     exportStatus = ''
     showStatus()
@@ -455,18 +457,51 @@ function selectPoint(index) {
 
 for (const key of ['lr', 'tb']) {
   $(key).onclick = () => {
+    if (direction !== key) clearReturnView()
     direction = key
     refreshText()
   }
 }
-$('mode').onchange = () => {
-  endDrag()
-  picked = null
-  showSample()
+
+function clearReturnView() {
+  previousView = null
+  $('restoreView').hidden = true
+}
+
+function renderMode() {
   drawPreview()
   updateShiftHint()
   art.setAttribute('aria-label', $('mode').selectedOptions[0].textContent)
   drawGuides()
+}
+$('mode').onchange = () => {
+  endDrag()
+  clearReturnView()
+  picked = null
+  showSample()
+  renderMode()
+}
+
+$('centerPair').onclick = () => {
+  if (!direction) return
+  endDrag()
+  // Re-centering another row or column keeps the original return point.
+  previousView ??= { mode: mode(), offset }
+  $('restoreView').hidden = false
+  $('mode').value = '0'
+  offset = centerPairOffset(direction, selected[direction], source.width, source.height)
+  renderMode()
+  art.scrollIntoView({ block: 'nearest' })
+}
+$('restoreView').onclick = () => {
+  if (!previousView) return
+  endDrag()
+  $('mode').value = previousView.mode
+  offset = previousView.offset
+  clearReturnView()
+  renderMode()
+  $('centerPair').focus({ preventScroll: true })
+  art.scrollIntoView({ block: 'nearest' })
 }
 $('lines').onchange = () => {
   drawGuides()
@@ -495,6 +530,12 @@ for (const axis of ['x', 'y']) {
 
 function sampleAt(fx, fy) {
   picked = pickPixel(fx, fy, source.width, source.height, mode(), offset)
+  // A sample taken while centered belongs on the first tile when returning
+  // to a repeat or mirror, where the previous shift no longer applies.
+  if (previousView?.mode) {
+    picked.viewX = picked.x
+    picked.viewY = picked.y
+  }
   showSample()
   if (direction) selectPoint(direction === 'lr' ? picked.y : picked.x)
   else drawGuides()
