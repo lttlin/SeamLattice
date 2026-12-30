@@ -155,15 +155,21 @@
             <div class="loupe">
               <canvas id="zoom" role="img" aria-describedby="pair"></canvas>
             </div>
-            <div id="pair" aria-live="polite" aria-atomic="true">
-              <div class="gap"><span data-t="gap"></span> <strong id="pairGap"></strong></div>
-              <div class="pixel">
-                <span class="chip" aria-hidden="true"><i id="chipA"></i></span>
-                <div><b id="pointA"></b><div id="colorA"></div></div>
+            <div>
+              <div id="pair" aria-live="polite" aria-atomic="true">
+                <div class="gap"><span data-t="gap"></span> <strong id="pairGap"></strong></div>
+                <div class="pixel">
+                  <span class="chip" aria-hidden="true"><i id="chipA"></i></span>
+                  <div><b id="pointA"></b><div id="colorA"></div></div>
+                </div>
+                <div class="pixel">
+                  <span class="chip" aria-hidden="true"><i id="chipB"></i></span>
+                  <div><b id="pointB"></b><div id="colorB"></div></div>
+                </div>
               </div>
-              <div class="pixel">
-                <span class="chip" aria-hidden="true"><i id="chipB"></i></span>
-                <div><b id="pointB"></b><div id="colorB"></div></div>
+              <div class="actions">
+                <button id="centerPair" data-t="centerPair" aria-controls="art"></button>
+                <button id="restoreView" data-t="restoreView" aria-controls="art" hidden></button>
               </div>
             </div>
           </div>

@@ -541,6 +541,12 @@ button.main:hover:not(:disabled) {
 #pair .pixel div div {
   font-family: var(--mono);
 }
+#pair + .actions {
+  margin-top: 12px;
+}
+#centerPair {
+  color: var(--accent);
+}
 footer {
   display: grid;
   gap: 5px;
